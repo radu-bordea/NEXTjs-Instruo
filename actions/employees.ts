@@ -8,7 +8,12 @@ import { db } from "@/lib/db";
 import { requireOrg } from "@/lib/auth";
 import { employeeSchema } from "@/lib/validations/employee";
 
-type Field = "firstName" | "lastName" | "jobTitle" | "hireDate" | "medicalFitUntil";
+type Field =
+  | "firstName"
+  | "lastName"
+  | "jobTitle"
+  | "hireDate"
+  | "medicalFitUntil";
 
 export type EmployeeFormState = {
   errors?: Partial<Record<Field, string[]>>;
@@ -30,7 +35,7 @@ function readValues(formData: FormData): Record<Field, string> {
 export async function createEmployee(
   companyId: string,
   _prevState: EmployeeFormState,
-  formData: FormData
+  formData: FormData,
 ): Promise<EmployeeFormState> {
   const { orgId } = await requireOrg();
   const values = readValues(formData);
@@ -53,7 +58,10 @@ export async function createEmployee(
       data: { orgId, companyId, ...parsed.data },
     });
   } catch {
-    return { message: "Nu am putut salva angajatul. Încearcă din nou.", values };
+    return {
+      message: "Nu am putut salva angajatul. Încearcă din nou.",
+      values,
+    };
   }
 
   revalidatePath(`/companies/${companyId}`);
@@ -64,7 +72,7 @@ export async function updateEmployee(
   companyId: string,
   employeeId: string,
   _prevState: EmployeeFormState,
-  formData: FormData
+  formData: FormData,
 ): Promise<EmployeeFormState> {
   const { orgId } = await requireOrg();
   const values = readValues(formData);
@@ -80,13 +88,17 @@ export async function updateEmployee(
       where: { id: employeeId, companyId, orgId },
       data: parsed.data,
     });
-    if (result.count === 0) return { message: "Angajatul nu a fost găsit.", values };
+    if (result.count === 0)
+      return { message: "Angajatul nu a fost găsit.", values };
   } catch {
-    return { message: "Nu am putut salva modificările. Încearcă din nou.", values };
+    return {
+      message: "Nu am putut salva modificările. Încearcă din nou.",
+      values,
+    };
   }
 
-  revalidatePath(`/companies/${companyId}`);
-  redirect(`/companies/${companyId}`);
+  revalidatePath(`/companies/${companyId}/employees/${employeeId}`);
+  redirect(`/companies/${companyId}/employees/${employeeId}`);
 }
 
 export async function deleteEmployee(companyId: string, employeeId: string) {

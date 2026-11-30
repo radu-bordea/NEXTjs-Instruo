@@ -37,7 +37,7 @@ export default async function NewTrainingPage({
           fields={template.fields}
           action={createTraining.bind(null, id, employee.id)}
           defaultValues={{ date: toInputDate(new Date()) }} // today, as a sensible default
-          cancelHref={`/companies/${id}`}
+          cancelHref={`/companies/${id}/employees/${employee.id}`}
         />
       </div>
     </div>

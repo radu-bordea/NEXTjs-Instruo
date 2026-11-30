@@ -22,3 +22,20 @@ export async function getBuiltInTemplate(slug: string) {
     fields: template.fields as unknown as TemplateField[],
   };
 }
+
+
+// The exact template (and version) a training was saved with.
+// Built-in templates have orgId null; later, an org's own templates have its orgId.
+export async function getTemplateById(id: string, orgId: string) {
+  const template = await db.formTemplate.findFirst({
+    where: { id, OR: [{ orgId: null }, { orgId }] },
+  });
+  if (!template) return null;
+
+  return {
+    id: template.id,
+    name: template.name,
+    version: template.version,
+    fields: template.fields as unknown as TemplateField[],
+  };
+}

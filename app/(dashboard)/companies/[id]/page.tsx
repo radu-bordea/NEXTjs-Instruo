@@ -15,15 +15,26 @@ import { formatDate, getExpiryStatus, type ExpiryStatus } from "@/lib/dates";
 export const instant = false;
 
 // Text + colors for the medical badge
-const medicalBadge: Record<ExpiryStatus, { text: string; className: string }> = {
-  none: { text: "Fără aviz", className: "bg-muted text-muted-foreground" },
-  expired: { text: "Expirat", className: "bg-destructive/10 text-destructive" },
-  soon: { text: "Expiră curând", className: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
-  ok: { text: "Valabil", className: "bg-primary/10 text-primary" },
-};
+const medicalBadge: Record<ExpiryStatus, { text: string; className: string }> =
+  {
+    none: { text: "Fără aviz", className: "bg-muted text-muted-foreground" },
+    expired: {
+      text: "Expirat",
+      className: "bg-destructive/10 text-destructive",
+    },
+    soon: {
+      text: "Expiră curând",
+      className: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+    },
+    ok: { text: "Valabil", className: "bg-primary/10 text-primary" },
+  };
 
 // Next.js 16: params is a Promise, so we await it
-export default async function CompanyPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function CompanyPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   const { id } = await params;
   const { orgId } = await requireOrg();
 
@@ -44,13 +55,19 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
       {/* Header: back link, name, edit and delete */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link href="/companies" className="text-sm text-muted-foreground hover:text-foreground">
+          <Link
+            href="/companies"
+            className="text-sm text-muted-foreground hover:text-foreground"
+          >
             ← Firme client
           </Link>
           <h1 className="mt-1 text-2xl font-semibold">{company.name}</h1>
         </div>
         <div className="flex gap-2">
-          <Link href={`/companies/${company.id}/edit`} className={buttonVariants({ variant: "outline" })}>
+          <Link
+            href={`/companies/${company.id}/edit`}
+            className={buttonVariants({ variant: "outline" })}
+          >
             <Pencil className="size-4" />
             Editează
           </Link>
@@ -73,8 +90,13 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
       {/* Employees */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold">Angajați ({company.employees.length})</h2>
-          <Link href={`/companies/${company.id}/employees/new`} className={buttonVariants({ size: "sm" })}>
+          <h2 className="text-lg font-semibold">
+            Angajați ({company.employees.length})
+          </h2>
+          <Link
+            href={`/companies/${company.id}/employees/new`}
+            className={buttonVariants({ size: "sm" })}
+          >
             <Plus className="size-4" />
             Adaugă angajat
           </Link>
@@ -87,22 +109,24 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
         ) : (
           <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card shadow-sm">
             {company.employees.map((employee) => {
-              const badge = medicalBadge[getExpiryStatus(employee.medicalFitUntil)];
+              const badge =
+                medicalBadge[getExpiryStatus(employee.medicalFitUntil)];
               return (
                 <li
                   key={employee.id}
                   className="flex flex-wrap items-center justify-between gap-4 p-4 even:bg-muted/40"
                 >
-                  {/* Name + job: click to edit the employee */}
+                  {/* Name + job: click to open the employee's page */}
                   <Link
-                    href={`/companies/${company.id}/employees/${employee.id}/edit`}
+                    href={`/companies/${company.id}/employees/${employee.id}`}
                     className="min-w-0 flex-1 hover:underline"
                   >
                     <p className="truncate font-medium">
                       {employee.lastName} {employee.firstName}
                     </p>
                     <p className="truncate text-sm text-muted-foreground">
-                      {employee.jobTitle} · angajat {formatDate(employee.hireDate)}
+                      {employee.jobTitle} · angajat{" "}
+                      {formatDate(employee.hireDate)}
                     </p>
                   </Link>
 
@@ -110,17 +134,27 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
                     {/* New training for this employee */}
                     <Link
                       href={`/companies/${company.id}/employees/${employee.id}/trainings/new`}
-                      className={buttonVariants({ variant: "outline", size: "sm" })}
+                      className={buttonVariants({
+                        variant: "outline",
+                        size: "sm",
+                      })}
                     >
                       <ClipboardList className="size-4" />
                       Instruire
                     </Link>
-                    <span className={`rounded-md px-2 py-1 text-xs font-medium ${badge.className}`}>
+                    <span
+                      className={`rounded-md px-2 py-1 text-xs font-medium ${badge.className}`}
+                    >
                       {badge.text}
-                      {employee.medicalFitUntil && ` · ${formatDate(employee.medicalFitUntil)}`}
+                      {employee.medicalFitUntil &&
+                        ` · ${formatDate(employee.medicalFitUntil)}`}
                     </span>
                     <ConfirmDeleteButton
-                      action={deleteEmployee.bind(null, company.id, employee.id)}
+                      action={deleteEmployee.bind(
+                        null,
+                        company.id,
+                        employee.id,
+                      )}
                       title={`Ștergi angajatul ${employee.lastName} ${employee.firstName}?`}
                       description="Se vor șterge și fișele lui de instruire. Acțiunea nu poate fi anulată."
                     />

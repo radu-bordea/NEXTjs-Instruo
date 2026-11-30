@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireOrg } from "@/lib/auth";
-import { getBuiltInTemplate } from "@/lib/templates/load";
+import { getBuiltInTemplate, getTemplateById } from "@/lib/templates/load";
 import { buildTemplateSchema, readTemplateValues } from "@/lib/templates/schema";
 import { calculateNextDueDate } from "@/lib/templates/ssm-training";
 import { toEntryData } from "@/lib/templates/entries";
@@ -61,6 +61,63 @@ export async function createTraining(
   } catch {
     return { message: "Nu am putut salva instruirea. Încearcă din nou.", values };
   }
+
+  revalidatePath(employeePath(companyId, employeeId));
+  redirect(employeePath(companyId, employeeId));
+}
+
+// Edit a training. Uses the SAME template version it was saved with.
+export async function updateTraining(
+  companyId: string,
+  employeeId: string,
+  entryId: string,
+  _prevState: TemplateFormState,
+  formData: FormData
+): Promise<TemplateFormState> {
+  const { orgId } = await requireOrg();
+
+  // The training must belong to this employee, this company, this org
+  const entry = await db.formEntry.findFirst({
+    where: { id: entryId, employeeId, orgId, employee: { companyId } },
+    select: { templateId: true },
+  });
+  if (!entry) return { message: "Instruirea nu a fost găsită." };
+
+  const template = await getTemplateById(entry.templateId, orgId);
+  if (!template) return { message: "Șablonul acestei instruiri lipsește." };
+
+  const values = readTemplateValues(template.fields, formData);
+  const parsed = buildTemplateSchema(template.fields).safeParse(values);
+  if (!parsed.success) {
+    return { errors: z.flattenError(parsed.error).fieldErrors, values };
+  }
+
+  const date = parsed.data.date as Date;
+
+  try {
+    await db.formEntry.updateMany({
+      where: { id: entryId, employeeId, orgId },
+      data: {
+        date,
+        nextDueDate: calculateNextDueDate(date), // recalculate: the date may have changed
+        data: toEntryData(parsed.data),
+      },
+    });
+  } catch {
+    return { message: "Nu am putut salva modificările. Încearcă din nou.", values };
+  }
+
+  revalidatePath(employeePath(companyId, employeeId));
+  redirect(employeePath(companyId, employeeId));
+}
+
+// Delete a training. Same safety rule: id + employee + org.
+export async function deleteTraining(companyId: string, employeeId: string, entryId: string) {
+  const { orgId } = await requireOrg();
+
+  await db.formEntry.deleteMany({
+    where: { id: entryId, employeeId, orgId, employee: { companyId } },
+  });
 
   revalidatePath(employeePath(companyId, employeeId));
   redirect(employeePath(companyId, employeeId));

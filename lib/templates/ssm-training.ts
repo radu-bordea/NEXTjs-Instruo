@@ -78,14 +78,23 @@ export const ssmTrainingTemplate: FormTemplateDefinition = {
 // TODO: confirm with the SSM consultant, and later let each job type choose.
 export const DEFAULT_TRAINING_INTERVAL_MONTHS = 6;
 
-// When is the next training due?
-// Every training (introductory, on-the-job or periodic) is followed by periodic ones,
-// so the next one is always "training date + interval".
+// When is the next training due? Training date + interval.
+// If that day doesn't exist in the target month (31 Aug + 6 months → "31 Feb"),
+// use the last day of that month instead (28 or 29 Feb).
 export function calculateNextDueDate(
   trainingDate: Date,
   intervalMonths = DEFAULT_TRAINING_INTERVAL_MONTHS
 ): Date {
-  const next = new Date(trainingDate);           // copy, so we don't change the original
+  const day = trainingDate.getUTCDate();
+
+  // Start on the 1st, so moving months can never overflow into the next month
+  const next = new Date(trainingDate);
+  next.setUTCDate(1);
   next.setUTCMonth(next.getUTCMonth() + intervalMonths);
+
+  // Last day of the target month: "day 0 of the following month"
+  const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+
+  next.setUTCDate(Math.min(day, lastDay));
   return next;
 }

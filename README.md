@@ -27,6 +27,8 @@
 # libraries
 - npm install server-only
 - npm install zod
+- npm install -D vitest
+- npm install -D @types/node@24
 
 
 # others

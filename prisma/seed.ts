@@ -1,12 +1,12 @@
 // prisma/seed.ts
 // Saves the built-in form templates into the database.
 // Run with: npx prisma db seed
-// Safe to run many times: it updates the template if it already exists.
+// Safe to run many times: it updates a template if that version already exists.
 
 import "dotenv/config"; // load .env (this runs outside Next.js)
 import { PrismaClient, type Prisma } from "../lib/generated/prisma/client";
 import { PrismaNeon } from "@prisma/adapter-neon";
-import { ssmTrainingTemplate } from "../lib/templates/ssm-training";
+import { builtInTemplates } from "../lib/templates/index"; // SSM, PSI, ... (one list)
 
 // Own client here, NOT lib/db.ts: that file imports "server-only",
 // which only works inside Next.js, not in a plain script.
@@ -14,13 +14,18 @@ const db = new PrismaClient({
   adapter: new PrismaNeon({ connectionString: process.env.DATABASE_URL! }),
 });
 
-// All built-in templates. Later: PSI, collective training sheet...
-const templates = [ssmTrainingTemplate];
-
 async function main() {
-  for (const template of templates) {
+  for (const template of builtInTemplates) {
     // Prisma's Json type is strict; our fields are plain data, so we tell TypeScript it's fine.
     const fields = template.fields as unknown as Prisma.InputJsonValue;
+
+    // Everything that can change between seeds of the same version
+    const settings = {
+      name: template.name,
+      shortName: template.shortName,
+      intervalMonths: template.intervalMonths,
+      fields,
+    };
 
     // Is this exact template + version already saved as a built-in (orgId null)?
     const existing = await db.formTemplate.findFirst({
@@ -30,7 +35,7 @@ async function main() {
     if (existing) {
       await db.formTemplate.update({
         where: { id: existing.id },
-        data: { name: template.name, fields },
+        data: settings,
       });
       console.log(`Updated: ${template.slug} v${template.version}`);
     } else {
@@ -38,9 +43,8 @@ async function main() {
         data: {
           orgId: null, // built-in: visible to every organization
           slug: template.slug,
-          name: template.name,
           version: template.version,
-          fields,
+          ...settings,
         },
       });
       console.log(`Created: ${template.slug} v${template.version}`);

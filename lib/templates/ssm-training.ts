@@ -7,7 +7,11 @@ import type { FormTemplateDefinition } from "./types";
 export const ssmTrainingTemplate: FormTemplateDefinition = {
   slug: "ssm-training",
   name: "Fișă de instruire individuală SSM",
+  shortName: "SSM",
   version: 1,
+  // Periodic SSM training: at most every 6 months (12 for office staff).
+  // TODO: confirm with the consultant; later, per job type.
+  intervalMonths: 6,
   fields: [
     {
       key: "trainingType",
@@ -73,28 +77,4 @@ export const ssmTrainingTemplate: FormTemplateDefinition = {
   ],
 };
 
-// How often periodic training must be repeated, in months.
-// General rule: at most every 6 months (12 for administrative staff).
-// TODO: confirm with the SSM consultant, and later let each job type choose.
-export const DEFAULT_TRAINING_INTERVAL_MONTHS = 6;
 
-// When is the next training due? Training date + interval.
-// If that day doesn't exist in the target month (31 Aug + 6 months → "31 Feb"),
-// use the last day of that month instead (28 or 29 Feb).
-export function calculateNextDueDate(
-  trainingDate: Date,
-  intervalMonths = DEFAULT_TRAINING_INTERVAL_MONTHS
-): Date {
-  const day = trainingDate.getUTCDate();
-
-  // Start on the 1st, so moving months can never overflow into the next month
-  const next = new Date(trainingDate);
-  next.setUTCDate(1);
-  next.setUTCMonth(next.getUTCMonth() + intervalMonths);
-
-  // Last day of the target month: "day 0 of the following month"
-  const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
-
-  next.setUTCDate(Math.min(day, lastDay));
-  return next;
-}

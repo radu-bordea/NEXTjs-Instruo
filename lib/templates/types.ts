@@ -27,8 +27,10 @@ export type TemplateField = {
 
 // A whole form template
 export type FormTemplateDefinition = {
-  slug: string;    // stable id used in code, e.g. "ssm-training"
-  name: string;    // shown in the app
-  version: number; // increase when the fields change
+  slug: string;
+  name: string;
+  shortName: string;            // "SSM", "PSI"
+  version: number;
+  intervalMonths: number | null; // how often it repeats; null = never
   fields: TemplateField[];
 };

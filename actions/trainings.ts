@@ -1,4 +1,5 @@
 // actions/trainings.ts
+// Server actions for trainings (FormEntry). Works for ANY template: SSM, PSI, ...
 "use server";
 
 import { revalidatePath } from "next/cache";
@@ -8,7 +9,7 @@ import { db } from "@/lib/db";
 import { requireOrg } from "@/lib/auth";
 import { getBuiltInTemplate, getTemplateById } from "@/lib/templates/load";
 import { buildTemplateSchema, readTemplateValues } from "@/lib/templates/schema";
-import { calculateNextDueDate } from "@/lib/templates/ssm-training";
+import { calculateNextDueDate } from "@/lib/templates/due-date";
 import { toEntryData } from "@/lib/templates/entries";
 import type { TemplateFormState } from "@/components/forms/TemplateForm";
 
@@ -16,11 +17,18 @@ import type { TemplateFormState } from "@/components/forms/TemplateForm";
 const employeePath = (companyId: string, employeeId: string) =>
   `/companies/${companyId}/employees/${employeeId}`;
 
+// Next due date from the template's own interval (SSM 6 months, PSI 12...).
+// null interval = this document doesn't repeat → no due date.
+function nextDueFor(date: Date, intervalMonths: number | null) {
+  return intervalMonths ? calculateNextDueDate(date, intervalMonths) : null;
+}
+
 export async function createTraining(
   companyId: string,
   employeeId: string,
+  templateSlug: string, // which template, e.g. "ssm-training" or "psi-training"
   _prevState: TemplateFormState,
-  formData: FormData
+  formData: FormData,
 ): Promise<TemplateFormState> {
   const { orgId, userId } = await requireOrg();
 
@@ -31,9 +39,9 @@ export async function createTraining(
   });
   if (!employee) return { message: "Angajatul nu a fost găsit." };
 
-  // Template loaded on the server, never from the browser
-  const template = await getBuiltInTemplate("ssm-training");
-  if (!template) return { message: "Șablonul de instruire lipsește. Rulează seed-ul." };
+  // Template loaded on the server by its slug, never from the browser
+  const template = await getBuiltInTemplate(templateSlug);
+  if (!template) return { message: "Tipul de instruire nu există." };
 
   const values = readTemplateValues(template.fields, formData);
   const parsed = buildTemplateSchema(template.fields).safeParse(values);
@@ -41,7 +49,7 @@ export async function createTraining(
     return { errors: z.flattenError(parsed.error).fieldErrors, values };
   }
 
-  // The template requires "date", so after validation it's a real Date
+  // Every template requires "date", so after validation it's a real Date
   const date = parsed.data.date as Date;
 
   try {
@@ -51,10 +59,10 @@ export async function createTraining(
         employeeId,
         templateId: template.id,
         templateVersion: template.version, // which version of the form was used
-        date,                              // real column: sorting + dashboard
-        nextDueDate: calculateNextDueDate(date),
+        date, // real column: sorting + dashboard
+        nextDueDate: nextDueFor(date, template.intervalMonths),
         status: "COMPLETED",
-        data: toEntryData(parsed.data),    // the other answers, as JSON
+        data: toEntryData(parsed.data), // the other answers, as JSON
         createdBy: userId,
       },
     });
@@ -72,7 +80,7 @@ export async function updateTraining(
   employeeId: string,
   entryId: string,
   _prevState: TemplateFormState,
-  formData: FormData
+  formData: FormData,
 ): Promise<TemplateFormState> {
   const { orgId } = await requireOrg();
 
@@ -99,7 +107,7 @@ export async function updateTraining(
       where: { id: entryId, employeeId, orgId },
       data: {
         date,
-        nextDueDate: calculateNextDueDate(date), // recalculate: the date may have changed
+        nextDueDate: nextDueFor(date, template.intervalMonths), // recalculate: date may have changed
         data: toEntryData(parsed.data),
       },
     });

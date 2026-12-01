@@ -51,15 +51,17 @@ model Employee {
 // The DESCRIPTION of a form (which fields it has).
 // orgId = null → our built-in standard template. orgId set → a consultancy's own copy (later).
 model FormTemplate {
-  id        String      @id @default(cuid())
-  orgId     String?
-  slug      String                       // e.g. "ssm-training"
-  name      String                       // "Fișă de instruire individuală SSM"
-  version   Int         @default(1)
-  fields    Json                         // list of fields
-  entries   FormEntry[]
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
+  id             String      @id @default(cuid())
+  orgId          String?
+  slug           String
+  name           String
+  shortName      String?                     // short label for buttons: "SSM", "PSI"
+  version        Int         @default(1)
+  intervalMonths Int?                        // repeat every N months; null = no repeat
+  fields         Json
+  entries        FormEntry[]
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
 
   @@index([orgId])
 }

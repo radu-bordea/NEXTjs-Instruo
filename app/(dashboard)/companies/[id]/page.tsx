@@ -1,170 +1,155 @@
-// app/(dashboard)/companies/[id]/page.tsx
-// Company detail: company info, edit/delete, and its employees.
+// app/(dashboard)/companies/[id]/employees/[employeeId]/page.tsx
+// One employee: details, plus one history section per document type (SSM, PSI...).
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ClipboardList, Pencil, Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireOrg } from "@/lib/auth";
 import { buttonVariants } from "@/components/ui/button";
-import DeleteCompanyButton from "@/components/companies/DeleteCompanyButton";
 import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
-import { deleteEmployee } from "@/actions/employees";
+import { deleteTraining } from "@/actions/trainings";
+import { listBuiltInTemplates } from "@/lib/templates/load";
+import { optionLabel } from "@/lib/templates/entries";
 import { formatDate, getExpiryStatus, type ExpiryStatus } from "@/lib/dates";
 
 export const instant = false;
 
-// Text + colors for the medical badge
-const medicalBadge: Record<ExpiryStatus, { text: string; className: string }> =
-  {
-    none: { text: "Fără aviz", className: "bg-muted text-muted-foreground" },
-    expired: {
-      text: "Expirat",
-      className: "bg-destructive/10 text-destructive",
-    },
-    soon: {
-      text: "Expiră curând",
-      className: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-    },
-    ok: { text: "Valabil", className: "bg-primary/10 text-primary" },
-  };
+const dueBadge: Record<ExpiryStatus, { text: string; className: string }> = {
+  none: { text: "—", className: "bg-muted text-muted-foreground" },
+  expired: { text: "Expirată", className: "bg-destructive/10 text-destructive" },
+  soon: { text: "Curând", className: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
+  ok: { text: "La zi", className: "bg-primary/10 text-primary" },
+};
 
-// Next.js 16: params is a Promise, so we await it
-export default async function CompanyPage({
+export default async function EmployeePage({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ id: string; employeeId: string }>;
 }) {
-  const { id } = await params;
+  const { id, employeeId } = await params;
   const { orgId } = await requireOrg();
 
-  // findFirst with id AND orgId: another org's company → null → 404
-  const company = await db.clientCompany.findFirst({
-    where: { id, orgId },
+  const employee = await db.employee.findFirst({
+    where: { id: employeeId, companyId: id, orgId },
     include: {
-      employees: { orderBy: [{ lastName: "asc" }, { firstName: "asc" }] },
+      company: { select: { name: true } },
+      // Each entry also brings its template's slug, so we can group them
+      entries: {
+        where: { orgId },
+        orderBy: { date: "desc" },
+        include: { template: { select: { slug: true } } },
+      },
     },
   });
+  if (!employee) notFound();
 
-  // Not found or another org's company → 404.
-  // After this line TypeScript knows company is NOT null.
-  if (!company) notFound();
+  const templates = await listBuiltInTemplates();
+  const base = `/companies/${id}/employees/${employee.id}`;
+
+  // One section per template, each with only its own entries (still newest first)
+  const sections = templates.map((template) => ({
+    template,
+    entries: employee.entries.filter((entry) => entry.template.slug === template.slug),
+  }));
 
   return (
-    <div className="max-w-3xl space-y-6">
-      {/* Header: back link, name, edit and delete */}
+    <div className="max-w-4xl space-y-6">
+      {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link
-            href="/companies"
-            className="text-sm text-muted-foreground hover:text-foreground"
-          >
-            ← Firme client
+          <Link href={`/companies/${id}`} className="text-sm text-muted-foreground hover:text-foreground">
+            ← {employee.company.name}
           </Link>
-          <h1 className="mt-1 text-2xl font-semibold">{company.name}</h1>
+          <h1 className="mt-1 text-2xl font-semibold">
+            {employee.lastName} {employee.firstName}
+          </h1>
+          <p className="text-sm text-muted-foreground">{employee.jobTitle}</p>
         </div>
-        <div className="flex gap-2">
-          <Link
-            href={`/companies/${company.id}/edit`}
-            className={buttonVariants({ variant: "outline" })}
-          >
-            <Pencil className="size-4" />
-            Editează
-          </Link>
-          <DeleteCompanyButton id={company.id} name={company.name} />
-        </div>
+        <Link href={`${base}/edit`} className={buttonVariants({ variant: "outline" })}>
+          <Pencil className="size-4" />
+          Editează
+        </Link>
       </div>
 
-      {/* Company details */}
-      <dl className="grid gap-4 rounded-lg border border-border bg-card p-6 shadow-sm sm:grid-cols-2">
+      {/* Summary: hire date, medical, and the next due date per template */}
+      <dl className="grid gap-4 rounded-lg border border-border bg-card p-6 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <dt className="text-sm text-muted-foreground">CUI</dt>
-          <dd className="font-medium">{company.cui ?? "—"}</dd>
+          <dt className="text-sm text-muted-foreground">Data angajării</dt>
+          <dd className="font-medium">{formatDate(employee.hireDate)}</dd>
         </div>
         <div>
-          <dt className="text-sm text-muted-foreground">Adresă</dt>
-          <dd className="font-medium">{company.address ?? "—"}</dd>
+          <dt className="text-sm text-muted-foreground">Aviz medical până la</dt>
+          <dd className="font-medium">{formatDate(employee.medicalFitUntil)}</dd>
         </div>
+        {sections.map(({ template, entries }) => (
+          <div key={template.slug}>
+            <dt className="text-sm text-muted-foreground">Următoarea instruire {template.shortName}</dt>
+            <dd className="font-medium">{formatDate(entries[0]?.nextDueDate)}</dd>
+          </div>
+        ))}
       </dl>
 
-      {/* Employees */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold">
-            Angajați ({company.employees.length})
-          </h2>
-          <Link
-            href={`/companies/${company.id}/employees/new`}
-            className={buttonVariants({ size: "sm" })}
-          >
-            <Plus className="size-4" />
-            Adaugă angajat
-          </Link>
-        </div>
-
-        {company.employees.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-            Adaugă primul angajat al acestei firme.
+      {/* One history section per template */}
+      {sections.map(({ template, entries }) => (
+        <section key={template.slug} className="space-y-3">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-lg font-semibold">
+              Instruire {template.shortName} ({entries.length})
+            </h2>
+            <Link
+              href={`${base}/trainings/new?type=${template.slug}`}
+              className={buttonVariants({ size: "sm" })}
+            >
+              <Plus className="size-4" />
+              Instruire {template.shortName}
+            </Link>
           </div>
-        ) : (
-          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-            {company.employees.map((employee) => {
-              const badge =
-                medicalBadge[getExpiryStatus(employee.medicalFitUntil)];
-              return (
-                <li
-                  key={employee.id}
-                  className="flex flex-wrap items-center justify-between gap-4 p-4 even:bg-muted/40"
-                >
-                  {/* Name + job: click to open the employee's page */}
-                  <Link
-                    href={`/companies/${company.id}/employees/${employee.id}`}
-                    className="min-w-0 flex-1 hover:underline"
-                  >
-                    <p className="truncate font-medium">
-                      {employee.lastName} {employee.firstName}
-                    </p>
-                    <p className="truncate text-sm text-muted-foreground">
-                      {employee.jobTitle} · angajat{" "}
-                      {formatDate(employee.hireDate)}
-                    </p>
-                  </Link>
 
-                  <div className="flex shrink-0 items-center gap-3">
-                    {/* New training for this employee */}
-                    <Link
-                      href={`/companies/${company.id}/employees/${employee.id}/trainings/new`}
-                      className={buttonVariants({
-                        variant: "outline",
-                        size: "sm",
-                      })}
-                    >
-                      <ClipboardList className="size-4" />
-                      Instruire
-                    </Link>
-                    <span
-                      className={`rounded-md px-2 py-1 text-xs font-medium ${badge.className}`}
-                    >
-                      {badge.text}
-                      {employee.medicalFitUntil &&
-                        ` · ${formatDate(employee.medicalFitUntil)}`}
-                    </span>
-                    <ConfirmDeleteButton
-                      action={deleteEmployee.bind(
-                        null,
-                        company.id,
-                        employee.id,
-                      )}
-                      title={`Ștergi angajatul ${employee.lastName} ${employee.firstName}?`}
-                      description="Se vor șterge și fișele lui de instruire. Acțiunea nu poate fi anulată."
-                    />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+          {entries.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+              Nicio instruire {template.shortName} înregistrată.
+            </div>
+          ) : (
+            <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+              {entries.map((entry) => {
+                const data = (entry.data ?? {}) as Record<string, unknown>;
+                const badge = dueBadge[getExpiryStatus(entry.nextDueDate)];
+                return (
+                  <li key={entry.id} className="flex flex-wrap items-center justify-between gap-4 p-4 even:bg-muted/40">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">
+                        {formatDate(entry.date)} · {optionLabel(template.fields, "trainingType", data.trainingType)}
+                      </p>
+                      <p className="truncate text-sm text-muted-foreground">
+                        {String(data.durationHours ?? "—")} ore · {optionLabel(template.fields, "result", data.result)} ·{" "}
+                        {String(data.trainerName ?? "—")}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className={`rounded-md px-2 py-1 text-xs font-medium ${badge.className}`}>
+                        Următoarea: {formatDate(entry.nextDueDate)} · {badge.text}
+                      </span>
+                      <Link
+                        href={`${base}/trainings/${entry.id}/edit`}
+                        className={buttonVariants({ variant: "outline", size: "icon" })}
+                        aria-label="Editează instruirea"
+                      >
+                        <Pencil className="size-4" />
+                      </Link>
+                      <ConfirmDeleteButton
+                        action={deleteTraining.bind(null, id, employee.id, entry.id)}
+                        title={`Ștergi instruirea din ${formatDate(entry.date)}?`}
+                        description="Instruirea va fi eliminată din istoricul angajatului. Acțiunea nu poate fi anulată."
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ))}
     </div>
   );
 }
